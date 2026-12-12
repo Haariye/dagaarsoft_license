@@ -28,6 +28,16 @@
 		const d = new Date(String(v).slice(0, 10) + "T00:00:00");
 		return isNaN(d) ? String(v) : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 	};
+	// Dark when Desk says so or when a theme paints the page dark (some themes never set data-theme).
+	const is_dark = () => {
+		if (document.documentElement.getAttribute("data-theme") === "dark") return true;
+		for (const el of [document.querySelector(".page-container"), document.body]) {
+			const m = el && getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
+			if (m && m.length >= 3 && (m[3] === undefined || +m[3] > 0.5))
+				return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) < 110;
+		}
+		return false;
+	};
 	const day_month = (v) => short_date(v).split(" ").slice(0, 2).join(" ");
 	const css = `
 	.dsl-pill{position:fixed;left:50%;top:calc((var(--navbar-height,48px) - 34px) / 2);z-index:1031;display:flex;align-items:center;gap:8px;
@@ -41,26 +51,28 @@
 	.dsl-pill.info{background:#2f6fde}.dsl-pill.ok{background:#2FB84A}
 	@keyframes dsl-blink{50%{opacity:.35}}
 	.dsl-card{position:fixed;left:50%;margin-left:-170px;top:var(--navbar-height,48px);z-index:1019;width:340px;max-width:calc(100vw - 16px);
-		background:var(--card-bg,#fff);color:var(--text-color);border:1px solid var(--border-color);border-top:0;
+		--dsl-bg:#fff;--dsl-fg:#1f272e;--dsl-muted:#5f6b76;--dsl-line:#e2e6ea;
+		background:var(--dsl-bg);color:var(--dsl-fg);border:1px solid var(--dsl-line);border-top:0;
 		border-radius:0 0 12px 12px;box-shadow:0 14px 32px rgba(0,0,0,.2);overflow:hidden;
 		transform:translateY(-110%);opacity:0;transition:transform .35s ease, opacity .35s ease;pointer-events:none}
 	.dsl-card.on{transform:none;opacity:1;pointer-events:auto}
+	.dsl-card.dsl-dark{--dsl-bg:#1e2733;--dsl-fg:#e8edf2;--dsl-muted:#a9b4bf;--dsl-line:#33404e}
 	@media (max-width:600px){.dsl-card{left:8px;margin-left:0}.dsl-pill{top:calc(var(--navbar-height,48px) + 8px)}}
 	.dsl-card .dsl-top{height:4px}.dsl-card.ok .dsl-top{background:#2FB84A}.dsl-card.info .dsl-top{background:#2f6fde}
 	.dsl-card.warn .dsl-top{background:#f5a524}.dsl-card.bad .dsl-top{background:#d63a3a}
 	.dsl-in{padding:14px 16px 16px;position:relative}
-	.dsl-x{position:absolute;right:10px;top:8px;background:none;border:0;font-size:18px;line-height:1;color:var(--text-muted);cursor:pointer}
-	.dsl-t{font-weight:700;font-size:14px;color:var(--heading-color);padding-right:20px;display:flex;align-items:center;gap:8px}
+	.dsl-x{position:absolute;right:10px;top:8px;background:none;border:0;font-size:18px;line-height:1;color:var(--dsl-muted);cursor:pointer}
+	.dsl-t{font-weight:700;font-size:14px;color:var(--dsl-fg);padding-right:20px;display:flex;align-items:center;gap:8px}
 	.dsl-t i{width:8px;height:8px;border-radius:50%;flex:none}
 	.dsl-card.ok .dsl-t i{background:#2FB84A}.dsl-card.info .dsl-t i{background:#2f6fde}
 	.dsl-card.warn .dsl-t i{background:#f5a524}.dsl-card.bad .dsl-t i{background:#d63a3a}
-	.dsl-s{color:var(--text-muted);font-size:12px;margin:5px 0 10px;line-height:1.45}
-	.dsl-row{display:flex;justify-content:space-between;font-size:12px;line-height:22px}.dsl-row b{color:var(--heading-color)}
+	.dsl-s{color:var(--dsl-muted);font-size:12px;margin:5px 0 10px;line-height:1.45}
+	.dsl-row{display:flex;justify-content:space-between;font-size:12px;line-height:22px}.dsl-row b{color:var(--dsl-fg)}
 	.dsl-pay{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 	.dsl-pay button,.dsl-go{flex:1 1 45%;border:0;border-radius:7px;height:32px;font-weight:700;font-size:12px;cursor:pointer}
 	.dsl-pay button{background:#2FB84A;color:#fff}
-	.dsl-go{width:100%;margin-top:12px;background:var(--heading-color,#1f272e);color:var(--card-bg,#fff)}
-	.dsl-help{margin-top:10px;font-size:11px;color:var(--text-muted)}.dsl-help a{color:inherit;text-decoration:underline;cursor:pointer}
+	.dsl-go{width:100%;margin-top:12px;background:var(--dsl-fg);color:var(--dsl-bg)}
+	.dsl-help{margin-top:10px;font-size:11px;color:var(--dsl-muted)}.dsl-help a{color:inherit;text-decoration:underline;cursor:pointer}
 	.dsl-toast{position:fixed;right:20px;bottom:20px;z-index:1060;max-width:340px;background:#1f272e;color:#fff;border-radius:8px;
 		padding:12px 14px;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:opacity .3s}
 	.dsl-toast b{color:#ff9b9b}.dsl-toast a{color:#fff;text-decoration:underline;cursor:pointer;margin-left:4px}`;
@@ -156,7 +168,7 @@
 		}
 		const on = (el) => (el.hasClass("on") ? " on" : "");
 		$pill.attr("class", `dsl-pill ${tone(d)}${on($pill)}`).html(`<i></i><span>${esc(pill_label(d))}</span>`);
-		$card.attr("class", `dsl-card ${tone(d)}${on($card)}`).html(card_html(d));
+		$card.attr("class", `dsl-card ${tone(d)}${is_dark() ? " dsl-dark" : ""}${on($card)}`).html(card_html(d));
 	}
 
 	const card_open = () => $card && $card.hasClass("on");
