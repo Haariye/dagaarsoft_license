@@ -68,6 +68,14 @@ def _save_extras(values, old_state):
 		if isinstance(roles, str):
 			roles = json.loads(roles) if roles.strip().startswith("[") else roles.split(",")
 		frappe.db.set_default(lic.PAY_ROLES_KEY, json.dumps(sorted({str(r).strip() for r in roles if str(r).strip()})))
+	if "periods" in values:
+		periods = values.get("periods") or []
+		if isinstance(periods, str):
+			periods = json.loads(periods or "[]")
+		frappe.db.set_default(lic.PERIODS_KEY, json.dumps(periods if isinstance(periods, list) else []))
+	from dagaarsoft_license import seats
+
+	seats.save(values)
 	if "whitelabel" in values:
 		value = "1" if frappe.utils.cint(values.get("whitelabel")) else "0"
 		if frappe.db.get_default("dagaarsoft_whitelabel") != value:
@@ -76,7 +84,7 @@ def _save_extras(values, old_state):
 
 
 @frappe.whitelist(methods=["POST"])
-def pay_link(method=None):
+def pay_link(method=None, period=None):
 	"""The payment page link for this user, signed with the site's Dagaar control key so Dagaar knows who
 	asked (logged with every payment request). Only users with a payment role get one."""
 	import hashlib
@@ -98,6 +106,8 @@ def pay_link(method=None):
 	params = {"u": user, "n": frappe.utils.get_fullname(user)}
 	if method:
 		params["method"] = method
+	if period:
+		params["period"] = period
 	token = (parse_qs(urlparse(url).query).get("t") or [""])[0]
 	secret = None
 	if frappe.db.exists("User", CONTROL_USER):

@@ -67,6 +67,9 @@ def on_session_creation(login_manager=None):
 		if hasattr(frappe.local, "login_manager"):
 			frappe.local.login_manager.logout()
 		frappe.throw(_(CLOSED_MSG), frappe.AuthenticationError, title=_("DagaarSoft License"))
+	from dagaarsoft_license import seats
+
+	seats.on_session_creation()
 	# A fresh sign-in shows the license box at once when a payment is due (then every hour).
 	_cache().set_value(f"dagaarsoft_license:show:{frappe.session.user}", 1, expires_in_sec=600)
 
@@ -226,7 +229,33 @@ def public(lic=None):
 		            if m.strip()],
 		"contact": lic.get("contact") or "Dagaar Technology",
 		"version": frappe.get_attr("dagaarsoft_license.__version__"),
+		"users": _users(),
+		"periods": _periods(),
 	}
+
+
+def _users():
+	from dagaarsoft_license import seats
+
+	try:
+		n = seats.limit()
+		return {"seats": n, "active": seats.in_use() if n > 0 else None}
+	except Exception:
+		return {"seats": 0, "active": None}
+
+
+PERIODS_KEY = "dagaarsoft_license_periods"
+
+
+def _periods():
+	"""Period choices for paying (sent by Dagaar): [{period, label_so, label_en, amount, currency, from, to, current}]."""
+	import json
+
+	try:
+		value = json.loads(frappe.db.get_default(PERIODS_KEY) or "[]")
+		return value if isinstance(value, list) else []
+	except Exception:
+		return []
 
 
 def boot_session(bootinfo):

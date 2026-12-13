@@ -3,7 +3,7 @@
    seconds unless touched. A click opens the card (details + Pay) under it. The user menu item opens it too. */
 (function () {
 	const DUE_STATES = ["Reminder", "Grace", "Read Only", "Suspended"];
-	const VERSION = "1.2.4";
+	const VERSION = "1.3.0";
 	const VISIBLE_MS = 8000, EVERY_MS = 30 * 60 * 1000;
 	// Active with an amount due = the paid period ends soon: "Renew".
 	const renewing = (d) => d && d.state === "Active" && Number(d.amount) > 0;
@@ -72,6 +72,12 @@
 	.dsl-pay button,.dsl-go{flex:1 1 45%;border:0;border-radius:7px;height:32px;font-weight:700;font-size:12px;cursor:pointer}
 	.dsl-pay button{background:#2FB84A;color:#fff}
 	.dsl-go{width:100%;margin-top:12px;background:var(--dsl-fg);color:var(--dsl-bg)}
+	.dsl-per{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+	.dsl-per button{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--dsl-line);border-radius:7px;
+		background:transparent;color:var(--dsl-fg);padding:7px 10px;font-size:12px;cursor:pointer;text-align:left}
+	.dsl-per button b{font-size:13px}.dsl-per button small{display:block;color:var(--dsl-muted);font-size:11px}
+	.dsl-per button:hover{border-color:#2FB84A}
+	.dsl-who{color:inherit;text-decoration:underline;cursor:pointer;font-weight:400;margin-left:6px}
 	.dsl-help{margin-top:10px;font-size:11px;color:var(--dsl-muted)}.dsl-help a{color:inherit;text-decoration:underline;cursor:pointer}
 	.dsl-toast{position:fixed;right:20px;bottom:20px;z-index:1060;max-width:340px;background:#1f272e;color:#fff;border-radius:8px;
 		padding:12px 14px;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:opacity .3s}
@@ -107,12 +113,15 @@
 			!quiet(d) && amount(d) && [t("Lacagta", "Amount"), amount(d)],
 			!quiet(d) && d.due_date && [t("Taariikhda", "Due date"), esc(short_date(d.due_date))],
 			d.read_only_until && d.state === "Read Only" && [t("Akhris-keliya ilaa", "Read-only until"), esc(short_date(d.read_only_until))],
+			d.users && d.users.seats > 0 && [t("Isticmaalayaal hadda", "Users"), `${esc(d.users.active == null ? "-" : d.users.active)}/${esc(d.users.seats)}` +
+				(frappe.user.has_role("System Manager") ? ` <a class="dsl-who">${t("Yaa galay", "Who's signed in")}</a>` : "")],
 		].filter(Boolean);
 		let pay = "";
 		if (due && d.can_pay === false) {
 			pay = `<div class="dsl-help">${t("Lacag-bixinta waxa samayn kara maamulaha xisaabaadka.", "Ask your accounts manager to pay.")}</div>`;
 		} else if (due) {
 			pay = `<button class="dsl-go" type="button">${renewing(d) ? t("Cusboonaysii", "Renew now") : t("Bixi hadda", "Pay now")}</button>
+				${periods_html(d)}
 				<div class="dsl-pay" style="display:none">${(d.methods || []).map((m) => `<button type="button" data-m="${esc(m)}">${esc(m)}</button>`).join("")}</div>`;
 		} else if (quiet(d) && DUE_STATES.includes(d.state)) {
 			pay = `<div class="dsl-help">${t("La xidhiidh maamulaha xisaabaadka.", "Please contact your accounts manager.")}</div>`;
@@ -127,7 +136,16 @@
 		</div>`;
 	}
 
-	let $card = null, $pill = null, data = null, hide_timer = null;
+	// Pay for the period you choose (sent by Dagaar): first the period, then the method.
+	function periods_html(d) {
+		const list = d.periods || [];
+		if (!list.length) return "";
+		return `<div class="dsl-per" style="display:none">${list.map((o) => `<button type="button" data-p="${esc(o.period)}">
+			<span>${esc(t(o.label_so, o.label_en))}${o.current ? " ✓" : ""}<small>${esc(short_date(o.from))} – ${esc(short_date(o.to))}</small></span>
+			<b>${esc(o.currency || "")} ${Number(o.amount || 0).toFixed(2)}</b></button>`).join("")}</div>`;
+	}
+
+	let $card = null, $pill = null, data = null, hide_timer = null, period = null;
 
 	function ensure_css() {
 		if (!document.getElementById("dsl-css")) $("<style id='dsl-css'>").text(css).appendTo("head");
@@ -138,7 +156,7 @@
 		// open the window now (pop-up blockers), then send it to the signed link
 		const win = window.open("about:blank", "dagaar_pay", "width=480,height=760");
 		frappe.call({
-			method: "dagaarsoft_license.api.pay_link", args: { method },
+			method: "dagaarsoft_license.api.pay_link", args: { method, period },
 			callback: (r) => { if (win) win.location = r.message; else window.open(r.message, "dagaar_pay", "width=480,height=760"); },
 			error: () => { if (win) win.close(); },
 		});
@@ -156,10 +174,22 @@
 				.on("click", () => (card_open() ? close_card() : open_card()));
 			$card.on("click", ".dsl-x", () => close_card());
 			$card.on("click", ".dsl-go", () => {
+				period = null;
+				if ((data.periods || []).length) {
+					$card.find(".dsl-go").hide(); $card.find(".dsl-per").css("display", "flex");
+					return;
+				}
 				const methods = data.methods || [];
 				if (methods.length === 1) return pay(methods[0]);
 				$card.find(".dsl-go").hide(); $card.find(".dsl-pay").css("display", "flex");
 			});
+			$card.on("click", ".dsl-per button", (e) => {
+				period = $(e.currentTarget).data("p");
+				const methods = data.methods || [];
+				if (methods.length === 1) return pay(methods[0]);
+				$card.find(".dsl-per").hide(); $card.find(".dsl-pay").css("display", "flex");
+			});
+			$card.on("click", ".dsl-who", () => who());
 			$card.on("click", ".dsl-pay button", (e) => pay($(e.currentTarget).data("m")));
 			$card.on("click", ".dsl-contact", () => window.open(data.help_url, "_blank"));
 			$(document).on("mousedown", (e) => {
@@ -185,7 +215,7 @@
 	}
 	function close_card() {
 		$card.removeClass("on");
-		$card.find(".dsl-pay").hide(); $card.find(".dsl-go").show();
+		$card.find(".dsl-pay, .dsl-per").hide(); $card.find(".dsl-go").show();
 		hide_later(1500);
 	}
 
@@ -243,6 +273,46 @@
 		frappe.msgprint.__dsl = true;
 	}
 
+	// Who's signed in (system managers): free a seat by signing someone out.
+	function who() {
+		frappe.call("dagaarsoft_license.seats.who").then((r) => {
+			const w = r.message || { rows: [] };
+			const d = new frappe.ui.Dialog({ title: t("Yaa galay", "Who's signed in") + ` (${w.active}/${w.seats})`, size: "large",
+				fields: [{ fieldname: "list", fieldtype: "HTML" }] });
+			const rows = w.rows.map((x) => `<tr><td>${esc(x.full_name)}<div class="text-muted small">${esc(x.user)}</div></td>
+				<td>${esc(x.device || "")}<div class="text-muted small">${esc(x.ip || "")}</div></td><td>${esc(x.since)}</td>
+				<td>${x.seen_minutes ? esc(x.seen_minutes) + " min" : t("hadda", "now")}</td>
+				<td class="text-right">${x.me ? `<span class="text-muted">${t("Adiga", "You")}</span>`
+					: `<button class="btn btn-xs btn-danger" data-id="${esc(x.id)}">${t("Ka saar", "Sign out")}</button>`}</td></tr>`).join("");
+			d.fields_dict.list.$wrapper.html(`<p class="text-muted small">${esc(t(
+				`Kursi waa la sii daayaa marka qofku ka baxo ama ${w.idle_minutes} daqiiqo uusan waxba qaban.`,
+				`A seat is freed when the person signs out or does nothing for ${w.idle_minutes} minutes.`))}</p>
+				<table class="table table-sm"><thead><tr><th>${t("Qof", "User")}</th><th>${t("Qalab", "Device")}</th><th>${t("Laga bilaabo", "Since")}</th>
+				<th>${t("Ugu dambeeyay", "Last active")}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="5">-</td></tr>`}</tbody></table>`);
+			d.fields_dict.list.$wrapper.on("click", "button[data-id]", (e) => {
+				const id = $(e.currentTarget).data("id");
+				frappe.call({ method: "dagaarsoft_license.seats.sign_out", args: { id } }).then(() => { d.hide(); who(); });
+			});
+			d.show();
+		});
+	}
+
+	// Heartbeat: only after real use (keys, mouse, touch), so a forgotten open page frees its seat.
+	let used = false, last_ping = Date.now();
+	function heartbeat() {
+		const d = boot();
+		if (!d || !d.users || !(d.users.seats > 0) || !used || Date.now() - last_ping < 4 * 60 * 1000) return;
+		used = false; last_ping = Date.now();
+		frappe.call({ method: "dagaarsoft_license.seats.ping", type: "POST" }).then((r) => {
+			const x = r.message || {};
+			if (x.ok === false) {
+				frappe.msgprint({ title: "DagaarSoft", message: esc(x.message || ""), indicator: "red" });
+				setTimeout(() => (location.href = "/login"), 4000);
+			} else if (x.active != null && d.users) d.users.active = x.active;
+		});
+	}
+	["keydown", "mousedown", "touchstart", "wheel"].forEach((ev) => document.addEventListener(ev, () => (used = true), { passive: true }));
+
 	// The payment page tells us when the payment went through: reload so the site is usable at once.
 	window.addEventListener("message", (e) => { if (e.data === "dagaar-paid") setTimeout(() => location.reload(), 1500); });
 
@@ -251,5 +321,6 @@
 		hook_msgprint();
 		setTimeout(() => maybe_peek(false), 1500);
 		setInterval(() => maybe_peek(true), EVERY_MS);
+		setInterval(heartbeat, 60 * 1000);
 	});
 })();

@@ -16,7 +16,8 @@ web_include_js = [f"/assets/dagaarsoft_license/js/license_web.js?v={_v}"]
 
 boot_session = "dagaarsoft_license.license.boot_session"
 on_session_creation = "dagaarsoft_license.license.on_session_creation"
-before_request = ["dagaarsoft_license.license.before_request"]
+on_logout = "dagaarsoft_license.seats.on_logout"
+before_request = ["dagaarsoft_license.license.before_request", "dagaarsoft_license.seats.before_request"]
 
 # White-label: DagaarSoft names instead of ERPNext / Frappe (see whitelabel.py; no migrate needed)
 after_request = ["dagaarsoft_license.whitelabel.after_request"]
