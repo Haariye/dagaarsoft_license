@@ -3,7 +3,7 @@
    seconds unless touched. A click opens the card (details + Pay) under it. The user menu item opens it too. */
 (function () {
 	const DUE_STATES = ["Reminder", "Grace", "Read Only", "Suspended"];
-	const VERSION = "1.3.0";
+	const VERSION = "1.3.1";
 	const VISIBLE_MS = 8000, EVERY_MS = 30 * 60 * 1000;
 	// Active with an amount due = the paid period ends soon: "Renew".
 	const renewing = (d) => d && d.state === "Active" && Number(d.amount) > 0;

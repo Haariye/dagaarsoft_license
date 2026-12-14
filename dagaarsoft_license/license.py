@@ -203,9 +203,10 @@ def public_for_user(user=None):
 		data["can_pay"] = can_pay(user)
 		if not data["can_pay"]:
 			data["pay_url"] = None
+			data["periods"] = []  # period prices only for users who may pay
 		return data
 	data.update({"audience": False, "message_so": None, "message_en": None, "amount": None, "due_date": None,
-	             "pay_url": None, "can_pay": False})
+	             "pay_url": None, "can_pay": False, "periods": []})
 	return data
 
 
